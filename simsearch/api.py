@@ -92,6 +92,9 @@ def init_state(index: PatientIndex | None = None) -> None:
 def _warmup() -> None:
     try:
         state.engine.search(patient_id=next(iter(state.index.all_docs())), k=3)
+        # A patient-ID search reuses stored vectors; a text search also loads the query embedder
+        # (torch + transformers), which otherwise makes the first plain-language search time out.
+        state.engine.search(query="60-year-old female, high BMI", k=3)
     except Exception as e:  # noqa: BLE001
         log.warning("warmup failed: %s", e)
 

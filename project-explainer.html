@@ -1,0 +1,854 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Patient Similarity Search Explained</title>
+<style>
+:root{
+  --bg:#f6f0e6; --surface:#fffaf2; --surface-2:#efe5d6; --ink:#2f241d; --ink-2:#5c4b3f; --muted:#7f6c5c;
+  --line:#e2d4c1; --accent:#7a4e2d; --accent-2:#a8744a; --accent-soft:#f0e0cc; --good:#3f6b45; --good-soft:#e2eddc;
+  --warn:#8a5a14; --warn-soft:#f6e7c8; --code:#f2e8da;
+  --radius:12px; --shadow:0 1px 2px rgba(60,40,20,.05),0 6px 20px rgba(60,40,20,.05);
+  --bar-h:56px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#1c1713; --surface:#26201a; --surface-2:#2f2720; --ink:#f1e7da; --ink-2:#d2c3b1; --muted:#a39282;
+    --line:#3d3229; --accent:#e0b38a; --accent-2:#c79466; --accent-soft:#3a2d22; --good:#9fcf9f; --good-soft:#26352a;
+    --warn:#e6c07a; --warn-soft:#3a301c; --code:#2f2720; --shadow:none;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#1c1713; --surface:#26201a; --surface-2:#2f2720; --ink:#f1e7da; --ink-2:#d2c3b1; --muted:#a39282;
+  --line:#3d3229; --accent:#e0b38a; --accent-2:#c79466; --accent-soft:#3a2d22; --good:#9fcf9f; --good-soft:#26352a;
+  --warn:#e6c07a; --warn-soft:#3a301c; --code:#2f2720; --shadow:none;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--bar-h) + 20px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.container{max-width:1180px;margin:0 auto;padding:0 24px}
+
+/* ---------- header */
+header.top{padding:44px 0 28px;border-bottom:1px solid var(--line)}
+.hero{max-width:860px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:32px;align-items:end}
+.eyebrow{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+h1{font-size:clamp(30px,4.4vw,44px);line-height:1.1;margin:8px 0 12px;letter-spacing:-.015em}
+.lede{font-size:17.5px;color:var(--ink-2);margin:0}
+.links{display:flex;flex-direction:column;gap:10px}
+.linkcard{display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;padding:12px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);text-decoration:none;color:var(--ink);box-shadow:var(--shadow)}
+a.linkcard:hover{border-color:var(--accent)}
+.linkcard .ic{grid-row:span 2;width:34px;height:34px;border-radius:9px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:700;font-size:14px}
+.linkcard.off .ic{background:var(--surface-2);color:var(--muted)}
+.linkcard b{font-size:14.5px;font-weight:600;min-width:0;overflow-wrap:anywhere}
+.linkcard small{color:var(--muted);font-size:13px}
+
+/* ---------- tab bar */
+.bar{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.bar .container{display:flex;align-items:center;gap:20px;height:var(--bar-h);max-width:860px}
+.bar .name{font-weight:700;font-size:15px;white-space:nowrap}
+.tabs{display:flex;gap:4px;height:100%;min-width:0;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{appearance:none;border:0;background:none;color:var(--ink-2);font:inherit;font-size:15px;font-weight:600;padding:0 14px;border-bottom:3px solid transparent;border-top:3px solid transparent;cursor:pointer;white-space:nowrap}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-4px;border-radius:6px}
+
+/* ---------- page: one centred column, section chips on top */
+.layout{max-width:860px;padding-top:28px;padding-bottom:80px}
+.side{margin:0 0 30px;padding:0 0 22px;border-bottom:1px solid var(--line)}
+.side h5{margin:0 0 10px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.side ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.side li{margin:0}
+.side a{display:block;padding:5px 12px;border:1px solid var(--line);border-radius:99px;background:var(--surface);color:var(--ink-2);text-decoration:none;font-size:13.5px}
+.side a:hover{border-color:var(--accent);color:var(--ink)}
+main{min-width:0}
+section.panel[hidden]{display:none}
+.panel-intro{font-size:17px;color:var(--ink-2);margin:0 0 8px}
+
+/* ---------- type */
+h2{font-size:26px;line-height:1.25;margin:56px 0 14px;padding-top:28px;border-top:1px solid var(--line);letter-spacing:-.01em}
+.panel > h2:first-of-type{margin-top:0;padding-top:0;border-top:0}
+h3{font-size:19px;margin:30px 0 8px}
+h4{font-size:16px;margin:0 0 6px}
+p{margin:0 0 12px}
+ul,ol{margin:0 0 14px;padding-left:22px}
+li{margin:5px 0}
+code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.86em;background:var(--code);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+pre{background:var(--code);padding:14px 16px;border-radius:10px;overflow-x:auto;font-size:13.5px;line-height:1.6;margin:0 0 16px;border:1px solid var(--line)}
+pre code{background:none;padding:0;overflow-wrap:normal}
+
+/* ---------- blocks */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;margin:0 0 14px;box-shadow:var(--shadow)}
+.card > :first-child,.callout > :first-child{margin-top:0}
+.card > :last-child,.callout > :last-child{margin-bottom:0}
+.callout{padding:14px 18px;border-radius:10px;margin:0 0 16px;border:1px solid}
+.note{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 30%,transparent)}
+.good{background:var(--good-soft);border-color:color-mix(in srgb,var(--good) 30%,transparent)}
+.warn{background:var(--warn-soft);border-color:color-mix(in srgb,var(--warn) 30%,transparent)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:0 0 14px}
+.grid2 > .card{margin:0}
+.table-wrap{overflow-x:auto;margin:0 0 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--surface-2);font-weight:600;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.hl td{background:var(--accent-soft);font-weight:600}
+.meaning{margin:-2px 0 18px;padding-left:14px;border-left:3px solid var(--accent-2);color:var(--ink-2)}
+
+.glossary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 16px}
+.glossary div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.glossary dt{font-weight:700;margin-bottom:3px;font-size:15px}
+.glossary dd{margin:0;color:var(--ink-2);font-size:14px;line-height:1.5}
+
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 12px;font-size:14px;color:var(--ink-2)}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0 0 16px}
+.steps > li{counter-increment:s;display:grid;grid-template-columns:28px minmax(0,1fr);column-gap:14px;padding:12px 16px;background:var(--surface);border:1px solid var(--line);border-radius:10px;margin:0 0 8px}
+.steps > li::before{content:counter(s);width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--surface);font-weight:700;font-size:13.5px;display:grid;place-items:center}
+.steps > li > div > .who{margin-bottom:4px}
+.who{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:1px 8px;border-radius:99px;margin-right:6px;background:var(--surface-2);color:var(--ink-2);vertical-align:1px}
+.who.srv{background:var(--accent-soft);color:var(--accent)}
+.who.llm{background:var(--warn-soft);color:var(--warn)}
+.who.ml{background:var(--good-soft);color:var(--good)}
+
+.diagram{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin:0 0 16px;overflow-x:auto}
+.diagram svg{display:block;width:100%;min-width:680px;height:auto}
+.diagram text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 18px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;box-shadow:var(--shadow)}
+.kpi b{display:block;font-size:26px;line-height:1.15;color:var(--accent);font-variant-numeric:tabular-nums;margin-bottom:4px}
+.kpi span{display:block;font-size:13.5px;color:var(--ink-2);line-height:1.4}
+
+.bars{margin:0 0 16px;padding:16px 18px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+.brow{display:grid;grid-template-columns:230px minmax(0,1fr) 48px;gap:12px;align-items:center;margin:8px 0;font-size:14px}
+.brow .track{height:12px;background:var(--surface-2);border-radius:99px;overflow:hidden}
+.brow .fill{height:100%;background:var(--accent-2);border-radius:99px}
+.brow.final .fill{background:var(--accent)}
+.brow.ceil .fill{background:repeating-linear-gradient(45deg,var(--line) 0 6px,transparent 6px 12px)}
+.brow .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+
+.pitch{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;margin:0 0 14px;box-shadow:var(--shadow)}
+.pitch h4{display:flex;align-items:center;gap:8px}
+.pitch h4 small{font-weight:500;color:var(--muted);font-size:13px}
+.pitch p:last-child{margin-bottom:0}
+.bhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px}
+.bhead h4{margin:0}
+.copy{appearance:none;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font:inherit;font-size:13px;font-weight:600;padding:6px 14px;border-radius:8px;cursor:pointer;flex:none}
+.copy:hover{border-color:var(--accent)}
+.copy:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.qgroup{margin:26px 0 8px;font-size:13px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700}
+details.qa{background:var(--surface);border:1px solid var(--line);border-radius:10px;margin:0 0 8px}
+details.qa[open]{border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
+details.qa summary{cursor:pointer;padding:13px 16px;font-weight:600;list-style:none;display:grid;grid-template-columns:16px minmax(0,1fr);gap:10px}
+details.qa summary::-webkit-details-marker{display:none}
+details.qa summary::before{content:"+";color:var(--accent);font-weight:700}
+details.qa[open] summary::before{content:"\2212"}
+details.qa summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:10px}
+details.qa .a{padding:0 18px 14px 42px;color:var(--ink-2)}
+details.qa .a p:last-child{margin-bottom:0}
+
+footer{color:var(--muted);font-size:13.5px;padding:22px 0 40px;border-top:1px solid var(--line)}
+
+/* ---------- responsive */
+@media (max-width:1040px){
+  .glossary{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:760px){
+  .container{padding:0 16px}
+  .hero{grid-template-columns:minmax(0,1fr);gap:20px}
+  header.top{padding:28px 0 22px}
+  .bar .name{display:none}
+  .tabs button{padding:0 10px;font-size:14.5px}
+  .glossary,.grid2{grid-template-columns:minmax(0,1fr)}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .brow{grid-template-columns:120px minmax(0,1fr) 44px;font-size:13.5px}
+  h2{font-size:23px;margin-top:44px}
+  body{font-size:15.5px}
+  details.qa .a{padding-left:18px}
+}
+.demo-video{display:block;width:100%;height:auto;border-radius:var(--radius);border:1px solid var(--line);box-shadow:var(--shadow);background:#1C1613;aspect-ratio:1440/900}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="container hero">
+    <div>
+      <div class="eyebrow">Project explainer · study guide</div>
+      <h1>Patient Similarity Search</h1>
+      <p class="lede">Find patients who look like a given patient in a health record, see what conditions those look-alikes have, estimate the patient's chronic-disease risk with reasons, and compare any two patients side by side. Written for a first read.</p>
+    </div>
+    <div class="links">
+      <a class="linkcard" href="https://github.com/f20231039-coder/patient-similarity-search" target="_blank" rel="noopener">
+        <span class="ic" aria-hidden="true">GH</span>
+        <b>github.com/f20231039-coder/patient-similarity-search</b>
+        <small>GitHub · public repo · CI passing</small>
+      </a>
+      <a class="linkcard" href="#demo">
+        <span class="ic" aria-hidden="true">&#9654;</span>
+        <b>Watch the 72-second demo</b>
+        <small>Search, patient overview, risk and reasons, compare</small>
+      </a>
+      <div class="linkcard off">
+        <span class="ic" aria-hidden="true">&#9679;</span>
+        <b>Live app: not hosted yet</b>
+        <small>Runs locally at http://localhost:8000 · free Docker hosting on Hugging Face ended</small>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="bar">
+  <div class="container">
+    <span class="name">Patient Similarity Search</span>
+    <div class="tabs" role="tablist" aria-label="Sections">
+      <button role="tab" id="t-how" aria-controls="p-how" aria-selected="true">How it works</button>
+      <button role="tab" id="t-num" aria-controls="p-num" aria-selected="false" tabindex="-1">The numbers</button>
+      <button role="tab" id="t-int" aria-controls="p-int" aria-selected="false" tabindex="-1">Interview prep</button>
+    </div>
+  </div>
+</div>
+
+<div class="container layout">
+<aside class="side" aria-label="On this page"><h5>In this tab</h5><ol id="toc"></ol></aside>
+<main>
+
+<!-- ============================================================ TAB 1 -->
+<section class="panel" id="p-how" role="tabpanel" aria-labelledby="t-how">
+
+<h2 id="demo">Demo video</h2>
+<p>A 72-second walkthrough of the app: a plain-language search, a patient overview with risk and its reasons, the most similar patients and why, and a side-by-side comparison.</p>
+<video class="demo-video" controls preload="metadata" playsinline>
+  <source src="docs/demo.mp4" type="video/mp4">
+  Your browser can't play this video. <a href="docs/demo.mp4">Download the demo (MP4)</a>.
+</video>
+
+<h2 id="idea">The idea</h2>
+<p>A doctor or researcher looks at one patient and asks: <em>"Who else looks like this person, and what happened to them?"</em> If you can find the 10 most similar patients, you can see which conditions they tend to have, how risky this patient's profile is, and which differences matter.</p>
+<p>That is a <strong>search problem</strong>, not a classification problem. There is no single right label to predict. Instead, the system has to <strong>rank</strong> 2,275 patients from most to least similar, and the top 10 should be the ones that really share the patient's medical situation.</p>
+<div class="card">
+  <h4>What the project does, in four jobs</h4>
+  <ol>
+    <li><strong>Similar patients:</strong> given one patient, return the 10 most similar, with a plain-language "why similar".</li>
+    <li><strong>Plain-language search:</strong> type "women over 60 with high BMI and rising glucose" and get matching patients.</li>
+    <li><strong>Risk with reasons:</strong> a model estimates the chance of a chronic metabolic condition and says which measurements push it up or down.</li>
+    <li><strong>Compare:</strong> put any two patients side by side with a verdict and dot plots against normal ranges.</li>
+  </ol>
+</div>
+<h3>Why it mixes several kinds of models</h3>
+<ul>
+  <li><strong>Keyword search (BM25)</strong> is precise on exact facts like "HbA1c high" but blind to meaning.</li>
+  <li><strong>Embedding search</strong> understands meaning ("elevated sugar" ≈ "high glucose") but is fuzzy on exact values.</li>
+  <li><strong>A learned ranker</strong> (LightGBM LambdaRank) looks at both lists plus hard numbers, like age gap and lab distances, and decides the final order. This step gave the biggest gain.</li>
+  <li><strong>An LLM</strong> is used for exactly one job: turning a typed sentence into structured filters. It never ranks patients, never gives medical text, never decides anything clinical. If it fails, keyword rules do the same job.</li>
+  <li><strong>A classic ML classifier</strong> (Decision Tree) gives the risk estimate, because it is fast, testable and explainable.</li>
+</ul>
+<div class="callout note"><strong>Design rule:</strong> use the simplest model that does each job well, and measure every piece. The LLM was kept to one narrow task on purpose: everything else is cheaper, faster and easier to test without it.</div>
+
+<h2 id="glossary">Glossary: the words you need</h2>
+<dl class="glossary">
+  <div><dt>EHR</dt><dd>Electronic health record: tables of patients, visits, lab results, diagnoses, medications and insurance claims.</dd></div>
+  <div><dt>Synthea</dt><dd>An open-source generator of realistic but fake patient records. All data here is synthetic, so no privacy issues.</dd></div>
+  <div><dt>Patient document</dt><dd>One record per patient built from the tables: a short text summary plus a structured JSON (age, labs with flags, trends, visits, insurance).</dd></div>
+  <div><dt>Query patient</dt><dd>The patient you search from. The system finds others like them.</dd></div>
+  <div><dt>BM25</dt><dd>The classic keyword-ranking formula behind search engines. Rewards rare words that appear in both texts.</dd></div>
+  <div><dt>Token</dt><dd>One unit of text the search sees. Here also special tokens like <code>hba1c_high</code> or <code>age_60s</code>.</dd></div>
+  <div><dt>Embedding</dt><dd>A list of 384 numbers that represents a text's meaning. Similar meanings give nearby vectors.</dd></div>
+  <div><dt>MiniLM</dt><dd><code>all-MiniLM-L6-v2</code>, a small, fast sentence-embedding model (22M parameters). It was fine-tuned on this data.</dd></div>
+  <div><dt>Vector database (Qdrant)</dt><dd>Stores embeddings and finds the nearest ones fast. Runs embedded inside the app, no separate server.</dd></div>
+  <div><dt>Hybrid search</dt><dd>Running keyword and vector search together and combining their results.</dd></div>
+  <div><dt>RRF</dt><dd>Reciprocal rank fusion: each result gets 1/(k + rank) from each list; scores are added. Simple and robust. k = 30 here.</dd></div>
+  <div><dt>Re-ranker</dt><dd>A second, smarter model that re-orders the top candidates from the first stage.</dd></div>
+  <div><dt>Learning to rank / LambdaRank</dt><dd>Training a model to produce a good <em>order</em>, not a good score per item. LambdaRank directly optimises nDCG.</dd></div>
+  <div><dt>LightGBM</dt><dd>A fast gradient-boosted decision tree library. Its <code>LGBMRanker</code> implements LambdaRank.</dd></div>
+  <div><dt>Fine-tuning</dt><dd>Continuing to train a pre-trained model on your own data so it learns your notion of "similar".</dd></div>
+  <div><dt>Hard negative</dt><dd>A training example that looks similar but is wrong. It teaches the model fine distinctions.</dd></div>
+  <div><dt>nDCG@10</dt><dd>The main ranking score (0 to 1). Rewards putting the most relevant patients at the very top. Explained in tab 2.</dd></div>
+  <div><dt>Held-out / leakage</dt><dd>Held-out patients are never used in training. Leakage is when test information sneaks into training and inflates scores.</dd></div>
+  <div><dt>Upsert</dt><dd>"Update or insert": write a record by its ID, replacing the old version if it exists. Prevents duplicates.</dd></div>
+  <div><dt>LLM</dt><dd>Large language model. Here Gemini 3.5 Flash-Lite, used only to parse search sentences.</dd></div>
+  <div><dt>Pydantic</dt><dd>A Python library that checks data against a schema. The LLM's JSON must pass it, or it is rejected.</dd></div>
+  <div><dt>Fallback</dt><dd>The backup path. If the LLM fails, a rule-based parser answers, so search never breaks.</dd></div>
+  <div><dt>Occlusion</dt><dd>An explanation method: replace one feature with its typical value and see how much the prediction changes.</dd></div>
+  <div><dt>FastAPI</dt><dd>The Python web framework serving the API and the web app.</dd></div>
+</dl>
+
+<h2 id="overview">System overview</h2>
+<div class="diagram" role="img" aria-label="System diagram: CSV tables become patient documents, which are indexed in BM25 and Qdrant. A query runs both searches, fuses them with RRF and re-ranks with LambdaRank to return the top 10. Plain-language text goes through Gemini or rules into filters. A risk model scores the patient.">
+<svg viewBox="0 0 900 470" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
+  </defs>
+  <style>
+    .bx{fill:var(--surface-2);stroke:var(--line);stroke-width:1.5}
+    .bxa{fill:var(--accent-soft);stroke:var(--accent-2);stroke-width:1.5}
+    .bxl{fill:var(--warn-soft);stroke:var(--warn);stroke-width:1.5}
+    .bxm{fill:var(--good-soft);stroke:var(--good);stroke-width:1.5}
+    .t{fill:var(--ink);font-size:14px;font-weight:600}
+    .s{fill:var(--ink-2);font-size:12px}
+    .ln{stroke:var(--muted);stroke-width:1.5;fill:none}
+    .dash{stroke-dasharray:5 4}
+    .lab{fill:var(--muted);font-size:12px;font-weight:700;letter-spacing:.07em}
+    .lane{fill:none;stroke:var(--line);stroke-width:1}
+  </style>
+
+  <!-- lane 1: offline -->
+  <text class="lab" x="20" y="18">1 · OFFLINE · BUILT ONCE</text>
+  <rect class="bx" x="20" y="50" width="160" height="56" rx="10"/>
+  <text class="t" x="34" y="74">17 CSV tables</text><text class="s" x="34" y="93">patients, labs, visits, claims</text>
+  <rect class="bx" x="230" y="50" width="180" height="56" rx="10"/>
+  <text class="t" x="244" y="74">Patient documents</text><text class="s" x="244" y="93">text summary + JSON</text>
+  <rect class="bxa" x="470" y="40" width="180" height="36" rx="9"/>
+  <text class="t" x="484" y="63">BM25 index</text>
+  <rect class="bxa" x="470" y="82" width="180" height="36" rx="9"/>
+  <text class="t" x="484" y="105">Qdrant vectors</text>
+  <rect class="bxm" x="700" y="50" width="180" height="56" rx="10"/>
+  <text class="t" x="714" y="74">Model training</text><text class="s" x="714" y="93">ranker · embedder · risk</text>
+  <path class="ln" d="M180 78 H226" marker-end="url(#ar)"/>
+  <path class="ln" d="M410 70 L466 60" marker-end="url(#ar)"/>
+  <path class="ln" d="M410 86 L466 98" marker-end="url(#ar)"/>
+  <path class="ln" d="M320 50 V30 H790 V46" marker-end="url(#ar)"/>
+
+  <line class="lane" x1="20" y1="140" x2="880" y2="140"/>
+
+  <!-- lane 2: every search -->
+  <text class="lab" x="20" y="166">2 · EVERY SEARCH · ABOUT 150 MS</text>
+  <rect class="bx" x="20" y="190" width="160" height="56" rx="10"/>
+  <text class="t" x="34" y="214">Query patient</text><text class="s" x="34" y="233">demo card, browse or ID</text>
+  <rect class="bxa" x="230" y="180" width="180" height="36" rx="9"/>
+  <text class="t" x="244" y="203">BM25 top 50</text>
+  <rect class="bxa" x="230" y="222" width="180" height="36" rx="9"/>
+  <text class="t" x="244" y="245">Vector top 50</text>
+  <rect class="bxa" x="470" y="190" width="180" height="56" rx="10"/>
+  <text class="t" x="484" y="214">RRF fusion</text><text class="s" x="484" y="233">score = Σ 1 / (30 + rank)</text>
+  <rect class="bxm" x="700" y="190" width="180" height="56" rx="10"/>
+  <text class="t" x="714" y="214">LambdaRank</text><text class="s" x="714" y="233">re-orders → top 10</text>
+  <path class="ln" d="M180 210 L226 200" marker-end="url(#ar)"/>
+  <path class="ln" d="M180 228 L226 240" marker-end="url(#ar)"/>
+  <path class="ln" d="M410 198 L466 210" marker-end="url(#ar)"/>
+  <path class="ln" d="M410 240 L466 228" marker-end="url(#ar)"/>
+  <path class="ln" d="M650 218 H696" marker-end="url(#ar)"/>
+  <path class="ln dash" d="M790 106 V186" marker-end="url(#ar)"/>
+  <text class="s" x="798" y="150">trained models</text>
+
+  <line class="lane" x1="20" y1="290" x2="660" y2="290"/>
+
+  <!-- lane 3: plain-language search -->
+  <text class="lab" x="20" y="314">3 · PLAIN-LANGUAGE SEARCH</text>
+  <rect class="bxl" x="20" y="330" width="200" height="56" rx="10"/>
+  <text class="t" x="34" y="354">"women over 60, high BMI"</text><text class="s" x="34" y="373">typed by the user</text>
+  <rect class="bxl" x="270" y="330" width="180" height="56" rx="10"/>
+  <text class="t" x="284" y="354">Gemini Flash-Lite</text><text class="s" x="284" y="373">or keyword rules</text>
+  <rect class="bx" x="500" y="330" width="160" height="56" rx="10"/>
+  <text class="t" x="514" y="354">Checked filters</text><text class="s" x="514" y="373">Pydantic schema</text>
+  <path class="ln" d="M220 358 H266" marker-end="url(#ar)"/>
+  <path class="ln" d="M450 358 H496" marker-end="url(#ar)"/>
+  <path class="ln" d="M580 330 V274 H320 V262" marker-end="url(#ar)"/>
+  <text class="s" x="440" y="268">filters + search tokens</text>
+
+  <rect class="bxm" x="720" y="330" width="160" height="56" rx="10"/>
+  <text class="t" x="734" y="354">Risk model</text><text class="s" x="734" y="373">probability + reasons</text>
+
+  <!-- output -->
+  <rect class="bx" x="20" y="414" width="860" height="44" rx="10"/>
+  <text class="t" x="34" y="441">Web app: patient overview · 10 matches with "why similar" · common conditions · compare</text>
+  <path class="ln" d="M705 246 V410" marker-end="url(#ar)"/>
+  <path class="ln" d="M800 386 V410" marker-end="url(#ar)"/>
+</svg>
+
+</div>
+
+<h2 id="data">Step 1 · The data</h2>
+<p>The raw input is a Synthea export: <strong>17 CSV tables</strong> (patients, encounters, observations, conditions, medications, procedures, care plans, claims, claims transactions, payers, immunizations, imaging and more). These came from a university ML assignment.</p>
+<h3>Two snapshots in time</h3>
+<p>To simulate a real hospital where records keep changing, the data is cut on <strong>1 January 2015</strong>:</p>
+<ul>
+  <li><strong>Period 1</strong> uses only records before 2015: <strong>1,803 patients</strong>. This is the "old" index.</li>
+  <li><strong>Period 2</strong> uses everything: <strong>2,275 patients</strong>. 472 of them are new, many others have new lab results.</li>
+</ul>
+<p>This gives two things: a fair test for the risk model (train on the past, test on the future), and a real test of index updates (does re-indexing fix stale results?).</p>
+<h3>What one patient document looks like</h3>
+<p><code>scripts/build_documents.py</code> turns the tables into one document per patient. It has two parts:</p>
+<p><strong>1. Structured JSON</strong>: age, sex, race, deceased flag, smoking, insurance (majority payer), social context from PRAPARE answers (housing, employment, education, stress), visit counts by type, years of history, claim costs, the <em>latest</em> value of each lab and vital with a flag (<code>high</code>, <code>low</code>, <code>obese</code>, <code>borderline</code>), and <em>trends</em> (rising, falling, stable) from first to last measurement.</p>
+<p><strong>2. A compact text summary</strong> built from that JSON (kept short to fit the embedder's 256-token limit). For example:</p>
+<pre><code>46-year-old female, white, nonhispanic. Smoking: never smoked tobacco.
+Insurance: private. Social: housed, full-time work, college, stress none.
+Vitals: BP 118/67, BMI 30.3 obese, heart rate 72.
+Labs: HbA1c 5.9 borderline, cholesterol 280.5 high, LDL 180 high, glucose 89.4.
+Trends: BMI rising 27.1->30.3, cholesterol rising 241->280.5.
+History: 30 years, 67 visits (outpatient 30, ambulatory 24, wellness 11, emergency 2).</code></pre>
+<div class="callout note"><strong>Important:</strong> diagnoses, medications and procedures are deliberately <em>not</em> in the text. They are what we test against. If they were in the searched text, the search could just match the diagnosis word and the score would be fake.</div>
+
+<h2 id="answer">Step 2 · The answer key (what "similar" means)</h2>
+<p>To measure a ranking you need to know which patients <em>should</em> come back. The rule used here:</p>
+<div class="card"><strong>Two patients are relevant to each other if they share at least one diagnosed chronic condition.</strong> The more chronic conditions they share, the more relevant (this "grade" is used by nDCG and by the ranker's training).</div>
+<h3>The truncated-table problem</h3>
+<p><code>conditions.csv</code> in the export was cut off: it only covered <strong>108 patients</strong>. Using it alone would make almost every patient look unlabelled. So diagnoses were rebuilt from several sources:</p>
+<ul>
+  <li>the conditions table itself;</li>
+  <li>SNOMED <strong>reason codes</strong> on encounters, medications, procedures and care plans (e.g. a medication given "for type 2 diabetes");</li>
+  <li>the <strong>diagnosis codes on insurance claims</strong> (DIAGNOSIS1 to DIAGNOSIS8).</li>
+</ul>
+<p>Result: <strong>1,443 patients</strong> with at least one chronic condition. Only chronic ones count (diabetes, hypertension, kidney disease, high triglycerides, etc.), not one-off events like a sprained ankle.</p>
+
+<h2 id="index">Step 3 · Building the search index</h2>
+<h3>The keyword side (BM25), with a trick</h3>
+<p>Plain BM25 on the summary text scored only nDCG 0.188, because numbers like "5.9" mean nothing to a keyword engine. The fix: add <strong>clinical-state tokens</strong>, one word per fact, so clinical state becomes an exact match:</p>
+<pre><code>hba1c_borderline  cholesterol_high  bmi_obese  bmi_rising  age_40s  sex_female
+insurance_private  smoker_never  social_full_time_work  emergency_low</code></pre>
+<p>Raw numbers are dropped from the BM25 words. This one change took nDCG from <strong>0.188 to 0.326</strong>.</p>
+<h3>The meaning side (vectors)</h3>
+<p>Each summary is turned into a 384-number embedding by the fine-tuned MiniLM and stored in <strong>Qdrant</strong> under the patient's ID, along with filterable fields (age, sex, insurance). Qdrant runs <em>embedded</em> (inside the Python process, files on disk), so there is no database server to run.</p>
+<h3>Why build both</h3>
+<p>They fail in different ways. BM25 misses meaning; vectors miss exact flags. Fusing them is better than either alone (0.344 vs 0.326 and 0.274), and gives the re-ranker a richer candidate pool.</p>
+
+<h2 id="walk">One search, step by step</h2>
+<p>You open the app and click a demo card: a 58-year-old man with type 2 diabetes signs. Here is everything that happens, and who does it.</p>
+<div class="legend"><span><span class="who srv">Server</span>FastAPI code</span><span><span class="who ml">ML</span>trained model</span><span><span class="who llm">LLM</span>Gemini</span><span><span class="who">Browser</span>the web page</span></div>
+<ol class="steps">
+  <li><div><span class="who">Browser</span>The page sends <code>POST /report</code> with the patient's ID.</div></li>
+  <li><div><span class="who srv">Server</span>Loads that patient's document (text + structured JSON) from the index.</div></li>
+  <li><div><span class="who srv">Server</span>Builds the BM25 query from the patient's words and clinical tokens (<code>hba1c_high</code>, <code>glucose_high</code>, <code>age_50s</code>…) and gets the <strong>top 50</strong> keyword matches (~140 ms).</div></li>
+  <li><div><span class="who ml">ML</span>The fine-tuned MiniLM vector for the patient is used to ask Qdrant for the <strong>50 nearest</strong> patients (~40 ms). The query patient is excluded from both lists.</div></li>
+  <li><div><span class="who srv">Server</span><strong>RRF fusion:</strong> every candidate gets 1/(30 + rank) from each list it appears in. A patient ranked 1st in BM25 and 4th in vectors gets 1/31 + 1/34. The union (up to 100) is sorted by this score.</div></li>
+  <li><div><span class="who srv">Server</span>For each candidate, builds a <strong>feature row</strong> comparing it to the query patient: the RRF score, BM25 and vector ranks and scores, "found by both" flag, age gap, same sex, same smoking status, visit-count difference, per-lab distance (scaled), per-lab flag agreement (+1 same abnormal flag, −1 abnormal in only one), shared trends, shared social context, same insurance.</div></li>
+  <li><div><span class="who ml">ML</span>The <strong>LambdaRank model</strong> scores all rows in one go (~9 ms). Higher score = should be ranked higher.</div></li>
+  <li><div><span class="who srv">Server</span>Sorts by that score and keeps the <strong>top 10</strong>.</div></li>
+  <li><div><span class="who srv">Server</span>For each match, writes a plain-language <strong>"why similar"</strong> from the matching flags and trends (e.g. "both have high HbA1c, both obese, glucose rising in both").</div></li>
+  <li><div><span class="who srv">Server</span>Counts which chronic conditions are <strong>common among the 10 look-alikes</strong> (e.g. "7 of 10 have type 2 diabetes").</div></li>
+  <li><div><span class="who ml">ML</span>The <strong>risk model</strong> turns 24 features into a probability, e.g. 0.82 → "high".</div></li>
+  <li><div><span class="who ml">ML</span><strong>Occlusion explanation:</strong> each feature is set to its training median in turn; the change in probability shows its effect ("HbA1c 8.1 vs typical 5.6 raises risk by 0.21").</div></li>
+  <li><div><span class="who">Browser</span>The page draws the overview: who the patient is, risk and its reasons, the 10 matches with reasons, common conditions, and buttons to compare or shortlist. Total server time is about <strong>150 ms</strong>.</div></li>
+</ol>
+<div class="callout warn"><strong>Fallbacks:</strong> if a search has no query patient (pure text) or the ranker file is missing, the system stops at the RRF step and returns the hybrid order. Nothing crashes.</div>
+
+<h2 id="plain">Plain-language search, step by step</h2>
+<p>You type: <em>"women over 60 with high BMI and rising glucose"</em>.</p>
+<ol class="steps">
+  <li><div><span class="who">Browser</span>Sends <code>POST /query</code> with the sentence.</div></li>
+  <li><div><span class="who srv">Server</span>If an LLM key is configured, sends the sentence to Gemini 3.5 Flash-Lite with a system prompt describing the exact JSON schema it must return. Nothing else is sent: no patient data ever goes to the LLM.</div></li>
+  <li><div><span class="who llm">LLM</span>Returns JSON such as <code>{"gender":"female","age_min":61,"labs":{"bmi":"high"},"trends":{"glucose":"rising"}}</code>.</div></li>
+  <li><div><span class="who srv">Server</span><strong>Pydantic</strong> validates it: only known fields, known labs, allowed values. Invalid JSON, a timeout, a 429 rate limit after one retry, or no key at all → the <strong>rule parser</strong> handles the sentence instead (synonyms like "bad cholesterol" = LDL, "sugar" = glucose, "elderly", "over 60").</div></li>
+  <li><div><span class="who srv">Server</span>The parsed query becomes <strong>hard filters</strong> (sex, age range, insurance go to Qdrant and BM25 as filters) plus <strong>search tokens</strong> (<code>bmi_obese</code>, <code>glucose_rising</code>) and a generated sentence for the embedder.</div></li>
+  <li><div><span class="who srv">Server</span>Runs the hybrid search with those filters.</div></li>
+  <li><div><span class="who srv">Server</span>Checks each result against every condition the user asked for and labels it <em>matched</em> or lists what is <em>missing</em> ("BMI not high"). In strict mode only full matches are shown.</div></li>
+  <li><div><span class="who">Browser</span>Shows removable filter chips ("Female", "Age 61+", "BMI high", "Glucose rising") and the results. Removing a chip re-runs the search.</div></li>
+</ol>
+<div class="callout good"><strong>Why the LLM here and nowhere else:</strong> keyword rules handle the phrasings they were written for (F1 0.996) but fall apart on new wording (F1 0.475). The LLM handles everyday wording (F1 0.909). It is a narrow, checkable task with a schema and a fallback, so it cannot produce unsafe output.</div>
+
+<h2 id="training">Training the models</h2>
+<h3>1. The LambdaRank re-ranker (the biggest win)</h3>
+<ul>
+  <li><strong>Training data:</strong> about 1,200 query patients (never the 200 test patients). For each, the hybrid search gives up to 100 candidates; each candidate gets a feature row (step 6 above).</li>
+  <li><strong>Labels:</strong> graded, = number of chronic conditions shared with the query patient (capped at 10). Sharing 3 conditions is "more relevant" than sharing 1.</li>
+  <li><strong>Objective:</strong> <code>LGBMRanker(objective="lambdarank")</code> with gains 2<sup>grade</sup>−1, so it directly optimises nDCG.</li>
+  <li><strong>Tuning:</strong> a small grid over leaves, learning rate, trees and minimum samples, with <strong>grouped cross-validation</strong> (all candidates of one query stay in the same fold, so the model is never tested on a query it trained on).</li>
+  <li><strong>History:</strong> a first pointwise ranker (predict a score per candidate) gave 0.385. Switching to LambdaRank with graded labels and more features gave 0.439 (+0.055, p &lt; 0.001).</li>
+</ul>
+<h3>2. Fine-tuning the embedder</h3>
+<ul>
+  <li><strong>Start:</strong> <code>all-MiniLM-L6-v2</code>, a general sentence model that knows English but not "which patients share conditions".</li>
+  <li><strong>Training examples:</strong> 3,385 triplets of (anchor patient, positive = a patient sharing the most conditions, hard negative = a patient the hybrid search ranked high but who shares none).</li>
+  <li><strong>Loss:</strong> MultipleNegativesRankingLoss. In each batch of 32, the model must pick the right positive among all the others, which pulls similar patients together and pushes look-alike-but-wrong ones apart.</li>
+  <li><strong>Run:</strong> 2 epochs on CPU, about 2 h 10 min, with checkpoints every 25 steps. Then the index was rebuilt and the ranker retrained on the new candidates.</li>
+  <li><strong>Gain:</strong> 0.439 → 0.458 (+0.019, p = 0.009).</li>
+</ul>
+<h3>3. What was tried and dropped</h3>
+<p>A <strong>cross-encoder</strong> re-ranker (a model reading both summaries together) scored only nDCG 0.212 out of the box, against 0.439 for the learned ranker, and was about 25× slower. Fine-tuning it would have cost another ~2 hours of CPU, so it was dropped. Knowing what to stop doing is part of the result.</p>
+
+<h2 id="fresh">Keeping the index fresh</h2>
+<p>Real records change daily. If the index still holds last year's lab values, results are wrong. The app re-indexes by <strong>upsert on patient ID</strong>, and sorts every patient into one of four groups:</p>
+<div class="table-wrap"><table>
+  <tr><th>Group</th><th>What happens</th><th class="num">Count (period 1 → 2)</th></tr>
+  <tr><td>Added</td><td>New patient: embedded and inserted</td><td class="num">472</td></tr>
+  <tr><td>Updated</td><td>Summary text changed: re-embedded and replaced</td><td class="num">1,618</td></tr>
+  <tr><td>Payload only</td><td>Only metadata changed (e.g. age): written without re-embedding</td><td class="num">185</td></tr>
+  <tr><td>Unchanged</td><td>Skipped</td><td class="num">the rest</td></tr>
+</table></div>
+<p>No duplicates are created, because the same ID always overwrites. On held-out patients this removed 47.5% stale results (numbers in tab 2).</p>
+<div class="callout warn"><strong>A real bug found here:</strong> on Windows, embedded Qdrant sometimes brought deleted points back after a collection was dropped and recreated. The fix clears points with a filter, then verifies the count is zero; a regression test guards it.</div>
+
+<h2 id="risk">The risk model</h2>
+<ul>
+  <li><strong>Target:</strong> does the patient have diabetes, hypertension, prediabetes or metabolic syndrome (1) or not (0)?</li>
+  <li><strong>24 features:</strong> age, sex, visit counts (log), emergency and inpatient visits, years of history, claim cost (log), income, healthcare expenses and coverage, and 14 labs/vitals (BMI, blood pressure, heart rate, glucose, HbA1c, cholesterol, LDL, HDL, triglycerides, creatinine, eGFR, hemoglobin, microalbumin).</li>
+  <li><strong>Missing values</strong> are filled with the training median.</li>
+  <li><strong>Temporal split:</strong> trained on period-1 records (before 2015), tested on period-2 patients. This mimics using a model built on the past to judge the future.</li>
+  <li><strong>Models compared:</strong> Decision Tree, calibrated SVM, MLP. The best by ROC-AUC on the later period is saved: the Decision Tree (0.903).</li>
+  <li><strong>Levels:</strong> probability ≥ 0.66 = high, ≥ 0.33 = moderate, else low.</li>
+  <li><strong>Explanations:</strong> occlusion, as in step 12 above. Simple, model-agnostic and easy to explain to a non-expert.</li>
+</ul>
+
+<h2 id="screens">Every app screen</h2>
+<div class="grid2">
+  <div class="card"><h4>Top bar</h4><p>Brand, one search box that accepts plain language or a patient ID, a Compare button and Start over (resets everything without refreshing).</p></div>
+  <div class="card"><h4>Start screen</h4><p>Named demo cases, example searches, condition chips ("type 2 diabetes", "hypertension") and recently viewed patients. You never need to know an ID.</p></div>
+  <div class="card"><h4>Results</h4><p>List of matching patients with filter chips you can remove, each with a one-line description and match status.</p></div>
+  <div class="card"><h4>Patient overview</h4><p>Who the patient is (with a deceased label when relevant), risk level with its top reasons, the 10 closest patients with "why similar", and the conditions common among them.</p></div>
+  <div class="card"><h4>Compare</h4><p>Two patients side by side: a plain verdict ("very similar metabolic profile"), dot plots per body area showing both values against the normal range, and shared vs different conditions.</p></div>
+  <div class="card"><h4>Sidebar</h4><p>Navigation, an "At a glance" panel for the current patient, a Shortlist and Recently viewed list (saved in the browser), plus a short "how it works".</p></div>
+</div>
+
+<h2 id="eng">Engineering pieces</h2>
+<h3>API (FastAPI)</h3>
+<div class="table-wrap"><table>
+  <tr><th>Endpoint</th><th>What it does</th></tr>
+  <tr><td><code>POST /search</code></td><td>Similar patients for a patient ID or free text, with optional age / sex / insurance filters</td></tr>
+  <tr><td><code>POST /query</code></td><td>Plain-language search → filters → results with matched / missing conditions</td></tr>
+  <tr><td><code>POST /report</code></td><td>One patient's full overview: matches, common conditions, risk and reasons</td></tr>
+  <tr><td><code>GET /compare?a=&amp;b=</code></td><td>Two patients side by side</td></tr>
+  <tr><td><code>GET /patients/showcase · /browse · /conditions</code></td><td>Find patients without an ID (demo cases, browse by prefix, by condition)</td></tr>
+  <tr><td><code>POST /reindex</code></td><td>Upsert a newer snapshot by patient ID</td></tr>
+  <tr><td><code>GET /health</code></td><td>Index size and model names</td></tr>
+</table></div>
+<h3>Reliability and quality</h3>
+<ul>
+  <li><strong>LLM calls:</strong> OpenAI-compatible client, short timeout, one retry with back-off on rate limits (429), then the rule parser. The key lives only in a <code>.env</code> file that is never committed or copied into the Docker image.</li>
+  <li><strong>Provider detection:</strong> the provider (Gemini, Groq, OpenAI) is detected from the key prefix, so setup is just pasting a key.</li>
+  <li><strong>Tests:</strong> 36 pytest tests on a 240-patient synthetic fixture: document building, metrics, index and search (including the Qdrant regression), the query parser, and the API. Tests force the LLM off so they never call the internet.</li>
+  <li><strong>CI:</strong> GitHub Actions runs the tests plus a retrieval quality check (BM25, vector and hybrid must stay above set thresholds) on every push.</li>
+  <li><strong>Docker:</strong> one container, non-root user, CPU-only PyTorch; the search index is built into the image so the app starts in seconds.</li>
+  <li><strong>Performance:</strong> BM25 and vector searches run in parallel; the ranker adds about 9 ms.</li>
+</ul>
+
+<h2 id="files">Project files</h2>
+<pre><code>simsearch/       the app
+  documents.py   CSV tables → patient documents (text + structured), answer key
+  index.py       Qdrant + BM25 index, clinical tokens, upsert, filters
+  search.py      BM25 / vector / RRF / LambdaRank pipeline, ranker features
+  risk.py        risk model: features, training, prediction, occlusion
+  query_parser.py  plain-language → filters (LLM parser + rule parser, Pydantic)
+  llm.py         the only LLM client (Gemini default), retries, fallback
+  api.py         FastAPI endpoints
+  static/        web app (app.html + common.js)
+scripts/         build_documents, train_risk_model, build_index, check_llm, ci_eval, prepare_space
+evals/           retrieval_eval, finetune, freshness, parser_eval, latency, diagnose + results/
+tests/           36 tests with a synthetic fixture
+Dockerfile, requirements.txt, .github/workflows/ci.yml, README.md</code></pre>
+
+<h2 id="limits">Honest limits</h2>
+<ul>
+  <li><strong>Synthetic data.</strong> Results show the method works on realistic fake records; they say nothing about clinical value on real patients.</li>
+  <li><strong>The answer key is a proxy.</strong> "Shares a chronic condition" is a reasonable but simple definition of similar.</li>
+  <li><strong>Some conditions are invisible to labs.</strong> Scoliosis, dermatitis and epilepsy leave no trace in labs or vitals, so they stay near chance. Medications were kept out of the text on purpose to keep the test fair.</li>
+  <li><strong>CPU training.</strong> The embedder took about 2 hours; a GPU would allow bigger models and longer training.</li>
+  <li><strong>Not hosted.</strong> Free Docker hosting on Hugging Face ended; the app runs locally or in Docker.</li>
+  <li><strong>Next steps:</strong> per-condition reporting with confidence intervals, a structured-only kNN baseline, a larger candidate pool for the re-ranker (a perfect re-ranker on the current top 50 would reach 0.798), and a scale test with more synthetic patients.</li>
+</ul>
+</section>
+
+<!-- ============================================================ TAB 2 -->
+<section class="panel" id="p-num" role="tabpanel" aria-labelledby="t-num" hidden>
+
+<h2>The headline numbers</h2>
+<div class="kpis">
+  <div class="kpi"><b>0.458</b><span>nDCG@10, final system (from 0.188)</span></div>
+  <div class="kpi"><b>2.4×</b><span>better ranking than keyword search</span></div>
+  <div class="kpi"><b>0.714</b><span>Recall@10</span></div>
+  <div class="kpi"><b>0.808</b><span>MRR: first relevant match usually at rank 1</span></div>
+  <div class="kpi"><b>~150 ms</b><span>median search time on CPU</span></div>
+  <div class="kpi"><b>47.5% → 0%</b><span>stale results after re-indexing</span></div>
+  <div class="kpi"><b>0.909</b><span>parser F1 on new wording (rules: 0.475)</span></div>
+  <div class="kpi"><b>0.903</b><span>risk model ROC-AUC on later patients</span></div>
+</div>
+
+<h2>Each metric, with a simple example</h2>
+<div class="grid2">
+<div class="card">
+  <h4>Recall@10</h4>
+  <p>Of the relevant patients that exist, what share made it into the top 10? If a patient has 30 relevant matches, the most you can show in 10 slots is 10, so the code divides by min(10, number relevant). Example: 7 of the top 10 share a condition, and there are 30 relevant patients → 7 / 10 = 0.7.</p>
+</div>
+<div class="card">
+  <h4>MRR (mean reciprocal rank)</h4>
+  <p>Where does the <em>first</em> relevant patient appear? Rank 1 scores 1, rank 2 scores 0.5, rank 3 scores 0.33. Average over all searches. Our 0.808 means the first useful match is almost always at rank 1, sometimes rank 2.</p>
+</div>
+</div>
+<div class="card">
+  <h4>nDCG@10 (the main score)</h4>
+  <p>Rewards putting the <em>most</em> relevant patients at the <em>very top</em>. Each result earns gain 2<sup>shared</sup>−1, divided by log<sub>2</sub>(position + 1), so later positions count less. Then divide by the best possible score.</p>
+  <p><strong>Worked example (top 3):</strong> results share [2, 0, 1] conditions. DCG = 3/1 + 0 + 1/2 = 3.5. Best order [2, 1, 0]: 3 + 1/1.585 = 3.63. nDCG = 3.5 / 3.63 = <strong>0.96</strong>.</p>
+  <p><strong>Why 0.458 is not "bad":</strong> the ideal list puts patients sharing 3–4 conditions first, and they are worth up to 15× a patient sharing 1. The bar is very high. Recall 0.714 and MRR 0.808 show most results are useful; nDCG says the exact order of the strongest matches can still improve. A perfect re-ordering of our own top 50 would score 0.798.</p>
+</div>
+<div class="grid2">
+<div class="card">
+  <h4>Precision@10 and the random baseline</h4>
+  <p>Precision@10 = share of the top 10 that are relevant. A random pick of 10 patients is already 28.1% relevant (P@10 = 0.281), because chronic conditions like hypertension are common. Always compare against this base rate, not against zero.</p>
+</div>
+<div class="card">
+  <h4>95% bootstrap confidence interval</h4>
+  <p>Re-sample the 200 test searches with replacement thousands of times and recompute the score each time. The middle 95% of those scores is the interval. "0.458 (0.414–0.502)" means a different set of 200 patients would very likely score between 0.41 and 0.50.</p>
+</div>
+</div>
+<div class="grid2">
+<div class="card">
+  <h4>Paired test and p-value</h4>
+  <p>To check if system B beats system A, compare them <em>on the same searches</em> and bootstrap the difference. p = 0.009 means: if there were really no difference, a gain this big would happen by chance less than 1% of the time.</p>
+</div>
+<div class="card">
+  <h4>Precision, recall and F1 (for the parser)</h4>
+  <p>The parser extracts fields like "sex = female", "age ≥ 61", "BMI high". Precision = how many extracted fields were right. Recall = how many expected fields were found. F1 = their harmonic mean, so you only score high if you are both accurate and complete. Example: expected 4 fields, got 3 right + 1 wrong → P = 0.75, R = 0.75, F1 = 0.75.</p>
+</div>
+</div>
+<div class="grid2">
+<div class="card">
+  <h4>ROC-AUC (for the risk model)</h4>
+  <p>Pick one patient who has the condition and one who doesn't. AUC is the chance the model gives the sick patient the higher risk. 0.5 = coin flip, 1.0 = perfect. 0.903 means it orders such a pair correctly about 9 times in 10.</p>
+</div>
+<div class="card">
+  <h4>Median and 95th-percentile latency</h4>
+  <p>Median = the typical search time (half are faster). 95th percentile = the slow end (only 1 in 20 is slower). Median is used instead of mean so one slow outlier doesn't distort it.</p>
+</div>
+</div>
+<h2>Ranking quality, step by step</h2>
+<p>Same 200 held-out query patients for every row, top 10 results, 2,275 patients indexed.</p>
+<div class="bars" aria-label="nDCG@10 by step">
+  <div class="brow"><span>Keyword search (raw text)</span><div class="track"><div class="fill" style="width:23.6%"></div></div><span class="v">0.188</span></div>
+  <div class="brow"><span>+ clinical tokens</span><div class="track"><div class="fill" style="width:40.9%"></div></div><span class="v">0.326</span></div>
+  <div class="brow"><span>+ vectors, RRF, pointwise ranker</span><div class="track"><div class="fill" style="width:48.2%"></div></div><span class="v">0.385</span></div>
+  <div class="brow"><span>+ LambdaRank</span><div class="track"><div class="fill" style="width:55%"></div></div><span class="v">0.439</span></div>
+  <div class="brow final"><span><b>+ fine-tuned embedder</b></span><div class="track"><div class="fill" style="width:57.4%"></div></div><span class="v">0.458</span></div>
+  <div class="brow ceil"><span><i>Perfect re-ranker ceiling</i></span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">0.798</span></div>
+</div>
+<div class="table-wrap"><table>
+  <tr><th>Step</th><th class="num">Recall@10</th><th class="num">MRR</th><th class="num">nDCG@10</th><th>Significance</th></tr>
+  <tr><td>Keyword search (BM25 on raw summaries)</td><td class="num">0.479</td><td class="num">0.601</td><td class="num">0.188</td><td></td></tr>
+  <tr><td>+ BM25 on clinical-state tokens</td><td class="num">0.612</td><td class="num">0.722</td><td class="num">0.326</td><td>biggest single jump (+0.138)</td></tr>
+  <tr><td>+ vector search, RRF, pointwise ranker</td><td class="num">0.698</td><td class="num">0.803</td><td class="num">0.385</td><td></td></tr>
+  <tr><td>+ LambdaRank ranker (1,200 training patients)</td><td class="num">0.699</td><td class="num">0.799</td><td class="num">0.439</td><td>+0.055, p &lt; 0.001</td></tr>
+  <tr class="hl"><td>+ fine-tuned embedder (final)</td><td class="num">0.714</td><td class="num">0.808</td><td class="num">0.458</td><td>+0.019, p = 0.009</td></tr>
+</table></div>
+<p class="meaning"><strong>What it means:</strong> the two biggest gains came from <em>representing the data well</em> (clinical tokens) and <em>learning the order</em> (LambdaRank), not from a bigger model. LambdaRank barely changed recall or MRR but raised nDCG: it kept roughly the same patients and put the ones sharing more conditions higher, which is exactly what it optimises.</p>
+
+<h2>The final system, stage by stage</h2>
+<div class="table-wrap"><table>
+  <tr><th>Stage</th><th class="num">Recall@10</th><th class="num">MRR</th><th class="num">nDCG@10 (95% CI)</th><th class="num">Median</th><th class="num">p95</th></tr>
+  <tr><td>BM25 (words + clinical flags)</td><td class="num">0.612</td><td class="num">0.722</td><td class="num">0.326 (0.292–0.361)</td><td class="num">76 ms</td><td class="num">108 ms</td></tr>
+  <tr><td>Vector search (fine-tuned MiniLM)</td><td class="num">0.593</td><td class="num">0.687</td><td class="num">0.274 (0.242–0.308)</td><td class="num">20 ms</td><td class="num">29 ms</td></tr>
+  <tr><td>Hybrid (RRF, k = 30)</td><td class="num">0.624</td><td class="num">0.729</td><td class="num">0.344 (0.310–0.380)</td><td class="num">116 ms</td><td class="num">181 ms</td></tr>
+  <tr class="hl"><td>Hybrid + LambdaRank (default)</td><td class="num">0.714</td><td class="num">0.808</td><td class="num">0.458 (0.414–0.502)</td><td class="num">151 ms</td><td class="num">185 ms</td></tr>
+</table></div>
+<p class="meaning"><strong>What it means:</strong> each stage alone is weaker than the combination. Vector search is the fastest but least accurate alone; BM25 is the slowest part of a search. The re-ranker adds only ~9 ms for a +0.114 nDCG gain over hybrid, the best trade in the system. The intervals of the final system and hybrid don't overlap, so the gain is clearly real.</p>
+<p>Latency measured on CPU, 8 threads, 100 query patients, nothing else running.</p>
+
+<h2>Where the ceiling is</h2>
+<div class="table-wrap"><table>
+  <tr><th>Condition type</th><th>Example</th><th class="num">Top-10 sharing it</th><th>Why</th></tr>
+  <tr><td>Strong lab signature</td><td>Type 2 diabetes, high triglycerides</td><td class="num">99%</td><td>HbA1c, glucose and lipids make them obvious</td></tr>
+  <tr><td>Lab signature</td><td>Diabetic kidney disease</td><td class="num">93%</td><td>eGFR, creatinine, microalbumin</td></tr>
+  <tr><td>No lab trace</td><td>Scoliosis, dermatitis, epilepsy</td><td class="num">near chance</td><td>nothing in labs or vitals to find them by</td></tr>
+</table></div>
+<p class="meaning"><strong>What it means:</strong> the system finds what the data can show. The remaining gap is partly the data, not the model, and that's worth saying in an interview.</p>
+
+<h2>Keeping the index fresh</h2>
+<p>177 held-out patients whose records were new or changed between period 1 and period 2.</p>
+<div class="table-wrap"><table>
+  <tr><th>What a stale index gets wrong</th><th class="num">Stale (period 1)</th><th class="num">Re-indexed (period 2)</th></tr>
+  <tr><td>Top-10 results showing an outdated record</td><td class="num">47.5%</td><td class="num">0%</td></tr>
+  <tr><td>Relevant patients missing from the index</td><td class="num">5.3%</td><td class="num">0%</td></tr>
+  <tr><td>New patients that can appear in results</td><td class="num">never</td><td class="num">9% of top 10</td></tr>
+  <tr class="hl"><td>nDCG@10</td><td class="num">0.415</td><td class="num">0.462 (+0.047, CI +0.021 to +0.073)</td></tr>
+</table></div>
+<p class="meaning"><strong>What it means:</strong> almost half of what a year-old index shows is out of date. Re-indexing by ID fixes that and also improves ranking, and the whole interval of the gain is above zero.</p>
+<div class="callout warn"><strong>Honesty note:</strong> the first freshness run accidentally used training patients and showed 0.634. That was leakage. It was caught, re-run on held-out patients only (0.462), and the leaky result deleted.</div>
+
+<h2>Plain-language parser</h2>
+<div class="table-wrap"><table>
+  <tr><th>Test set</th><th class="num">Keyword rules</th><th class="num">Gemini 3.5 Flash-Lite</th></tr>
+  <tr><td>40 standard searches (rules written alongside them)</td><td class="num">F1 0.996</td><td class="num">F1 0.991 · 0 failures · 766 ms</td></tr>
+  <tr class="hl"><td>15 differently-worded searches</td><td class="num">F1 0.475</td><td class="num">F1 0.909 · 1.4 s</td></tr>
+</table></div>
+<p class="meaning"><strong>What it means:</strong> on wording the rules were built for, both are near perfect, so the rules are a safe fallback. On new wording the rules miss half the fields while the LLM gets almost all, which is the whole reason to use it. Gemini 3.5 Flash was also tested: 5–50 s per search and it hit the free-tier quota, so the smaller Flash-Lite won. Age was allowed a ±1 tolerance ("over 60" = 60 or 61).</p>
+
+<h2>Risk model</h2>
+<div class="table-wrap"><table>
+  <tr><th>Model</th><th class="num">ROC-AUC (later period)</th><th class="num">F1</th></tr>
+  <tr class="hl"><td>Decision Tree (selected)</td><td class="num">0.903</td><td class="num">0.790</td></tr>
+  <tr><td>SVM (calibrated)</td><td class="num">0.869</td><td class="num">0.794</td></tr>
+  <tr><td>MLP</td><td class="num">0.841</td><td class="num">0.757</td></tr>
+</table></div>
+<p class="meaning"><strong>What it means:</strong> trained only on pre-2015 records and tested on later patients, the tree ranks risk correctly 9 times in 10. The SVM's F1 is a hair higher, but selection was by AUC (ranking quality across all thresholds), and the tree is also the fastest and easiest to explain.</p>
+
+<h2>Data and engineering numbers</h2>
+<div class="table-wrap"><table>
+  <tr><th>Item</th><th class="num">Value</th></tr>
+  <tr><td>CSV tables in the export</td><td class="num">17</td></tr>
+  <tr><td>Patients, period 1 (before 2015) / period 2</td><td class="num">1,803 / 2,275</td></tr>
+  <tr><td>Patients with a chronic-condition answer key</td><td class="num">1,443</td></tr>
+  <tr><td>Patients in conditions.csv alone (truncated)</td><td class="num">108</td></tr>
+  <tr><td>Held-out evaluation patients</td><td class="num">200</td></tr>
+  <tr><td>Ranker training queries</td><td class="num">~1,200</td></tr>
+  <tr><td>Candidates per retriever / ranked per search</td><td class="num">50 / up to 100</td></tr>
+  <tr><td>Embedder triplets · epochs · batch · CPU time</td><td class="num">3,385 · 2 · 32 · 2 h 10 min</td></tr>
+  <tr><td>Embedding size</td><td class="num">384</td></tr>
+  <tr><td>Risk model features</td><td class="num">24</td></tr>
+  <tr><td>Re-index: added / re-embedded / metadata-only</td><td class="num">472 / 1,618 / 185</td></tr>
+  <tr><td>Tests</td><td class="num">36</td></tr>
+  <tr><td>API endpoints</td><td class="num">9 routes (7 groups)</td></tr>
+  <tr><td>Parser test sets</td><td class="num">40 standard + 15 reworded</td></tr>
+</table></div>
+
+<h2>How to quote these honestly</h2>
+<ul>
+  <li>Say <strong>"on 200 held-out synthetic patients"</strong> whenever you quote a ranking number.</li>
+  <li>Say <strong>nDCG@10 with graded relevance</strong>, and explain that it's strict, rather than leaving 0.458 looking low.</li>
+  <li>The 2.4× is 0.458 / 0.188, versus keyword search on raw text. Versus the better BM25 baseline (0.326) it's +40%. Know both.</li>
+  <li>Latency is <strong>median on CPU</strong>, measured with nothing else running.</li>
+  <li>The parser F1 0.909 is on only <strong>15</strong> reworded searches: a small test set. Say so if asked.</li>
+  <li>Don't claim clinical accuracy, real patients, or a live deployment.</li>
+</ul>
+</section>
+
+<!-- ============================================================ TAB 3 -->
+<section class="panel" id="p-int" role="tabpanel" aria-labelledby="t-int" hidden>
+
+<h2>The pitch</h2>
+<div class="pitch">
+  <h4>30 seconds <small>the elevator version</small></h4>
+  <p>"I built a patient-similarity search engine over synthetic health records. Given a patient, it finds the 10 most similar patients, shows what conditions they share, and estimates chronic-disease risk with reasons. It combines keyword search, fine-tuned embeddings and a LightGBM LambdaRank re-ranker, which took ranking quality from 0.19 to 0.46 nDCG on held-out patients at about 150 milliseconds per search. An LLM is used for only one job, turning plain-language searches into filters, with a rule-based fallback."</p>
+</div>
+<div class="pitch">
+  <h4>2 minutes <small>when they say "walk me through it"</small></h4>
+  <p>"The question was: given one patient, who else looks like them? That's a ranking problem, so first I built an evaluation. The conditions table was truncated to 108 patients, so I rebuilt diagnoses from encounter reason codes and insurance claims for 1,443 patients, and defined relevance as the number of shared chronic conditions. Diagnoses never go into the searched text, and the 200 test patients are kept out of all training."</p>
+  <p>"Plain keyword search scored 0.188 nDCG. The biggest single jump came from representation: I added clinical-state tokens like <code>hba1c_high</code> and <code>age_60s</code>, which took BM25 to 0.326. Then I added vector search with MiniLM in Qdrant, fused the lists with reciprocal rank fusion, and trained a LambdaRank re-ranker on 1,200 patients with features like lab distances and flag agreement. That was another +0.055, significant at p &lt; 0.001. Fine-tuning the embedder on 3,385 triplets with hard negatives added +0.019. Final: 0.458 nDCG, 0.81 MRR, 150 ms on CPU."</p>
+  <p>"I also measured freshness: re-indexing by patient ID removes 47.5% stale results. For plain-language search, Gemini Flash-Lite parses sentences into a Pydantic schema; on reworded queries it gets F1 0.91 versus 0.48 for rules, and the rules remain the fallback. It ships as a FastAPI app with tests, CI and Docker. The honest limit is that it's synthetic data and some conditions simply don't show in labs."</p>
+</div>
+
+<h2>Resume bullets</h2>
+<div class="card">
+  <div class="bhead"><h4>Longer version (6 bullets)</h4><button class="copy" data-copy="b-long">Copy</button></div>
+  <div id="b-long">
+<p><strong>Patient Similarity Search</strong> | Python, FastAPI, Qdrant, LightGBM, sentence-transformers, Docker · github.com/f20231039-coder/patient-similarity-search</p>
+<ul>
+<li>Built a hybrid patient-similarity search engine for electronic health records: BM25 plus fine-tuned MiniLM embeddings in Qdrant, combined with reciprocal rank fusion. This raised nDCG@10 from 0.188 to 0.458 (2.4×) on 200 held-out patients, with 95% bootstrap confidence intervals.</li>
+<li>Trained a LightGBM LambdaRank re-ranker on 1,200 patients using similarity features for labs, vitals, age and trends (+0.055 nDCG, p &lt; 0.001). Also fine-tuned the embedder on 3,385 patient triplets (+0.019 nDCG, p = 0.009). Final scores: Recall@10 0.714 and MRR 0.808, at ~150 ms median per search on CPU.</li>
+<li>Designed a leakage-free evaluation. It rebuilds the diagnosis answer key from 4 tables for 1,443 patients and keeps every test patient out of all training data.</li>
+<li>Built index updates keyed by patient ID. Re-indexing removes 47.5% stale results and adds 472 new patients without duplicates (+0.047 nDCG).</li>
+<li>Used an LLM (Gemini Flash-Lite) only to turn plain-language searches into structured filters, checked against a schema, with keyword rules as a fallback. On reworded searches it scores F1 0.909 vs 0.475 for the rules alone, in under 1.5 s.</li>
+<li>Trained a chronic-disease risk model (Decision Tree, ROC-AUC 0.903 on later-period patients) with per-feature explanations. Shipped it as a FastAPI service and web app with side-by-side patient comparison, 36 tests and GitHub Actions CI.</li>
+</ul>
+  </div>
+</div>
+<div class="card">
+  <div class="bhead"><h4>Shorter version (3 bullets)</h4><button class="copy" data-copy="b-short">Copy</button></div>
+  <div id="b-short">
+<p><strong>Patient Similarity Search</strong> | Python, FastAPI, Qdrant, LightGBM, Docker · github.com/f20231039-coder/patient-similarity-search</p>
+<ul>
+<li>Built a hybrid search engine (BM25 + fine-tuned embeddings + LambdaRank re-ranker) that finds similar patients in health records; 2.4× better ranking (nDCG@10 0.188 → 0.458) on held-out patients, ~150 ms per search.</li>
+<li>Designed a leakage-free evaluation with bootstrap confidence intervals and paired tests. Index updates by patient ID removed 47.5% stale results.</li>
+<li>Used an LLM only to turn plain-language searches into filters (F1 0.909 vs 0.475 for rules); risk model AUC 0.903; FastAPI app, Docker, CI.</li>
+</ul>
+  </div>
+</div>
+
+<h2>Likely questions</h2>
+<p>Click a question to reveal the answer.</p>
+
+<div class="qgroup">Retrieval and ranking</div>
+<details class="qa"><summary>Why hybrid search instead of just embeddings?</summary><div class="a"><p>They fail differently. Embeddings capture meaning but blur exact clinical facts like "HbA1c high"; BM25 nails exact tokens but misses paraphrase. Alone: vector 0.274, BM25 0.326. Fused: 0.344. More importantly, the union gives the re-ranker a better candidate pool to choose from.</p></div></details>
+<details class="qa"><summary>What is reciprocal rank fusion and why k = 30?</summary><div class="a"><p>Each candidate scores 1/(k + rank) in each list and the scores are added. It only uses ranks, so you don't have to calibrate BM25 scores against cosine similarities, which live on totally different scales. k controls how much the top positions dominate; 30 (instead of the usual 60) gives the top results a bit more weight and tested slightly better here. Equal weights for both lists.</p></div></details>
+<details class="qa"><summary>Why did clinical-state tokens help so much?</summary><div class="a"><p>BM25 matches words, and numbers like "5.9" or "8.1" are just unique strings to it, so two diabetics with HbA1c 8.1 and 8.3 share nothing. Turning each lab into a token like <code>hba1c_high</code> makes clinical state an exact match, and BM25's rare-word weighting then rewards rare abnormal findings. nDCG 0.188 → 0.326, the largest single gain.</p></div></details>
+<details class="qa"><summary>What is LambdaRank and why not just a classifier?</summary><div class="a"><p>A classifier or regressor scores each candidate independently (pointwise). LambdaRank is a listwise learning-to-rank method: its gradients come from how much swapping two items would change nDCG, so it learns the <em>order</em> directly. With graded labels (number of shared conditions), it learned to push strongly similar patients to the top. The pointwise version gave 0.385; LambdaRank 0.439.</p></div></details>
+<details class="qa"><summary>What features does the re-ranker use?</summary><div class="a"><p>Fusion signals (RRF score, BM25 rank and score, vector rank and score, found-by-both), structured similarity (age gap, same sex, same smoking, deceased match, visit-count difference), per-lab scaled distances and flag agreement (+1 same abnormal flag, −1 only one abnormal), counts of agreeing and disagreeing flags, shared trends, shared social context and same insurance.</p></div></details>
+<details class="qa"><summary>How did you fine-tune the embedder?</summary><div class="a"><p>Started from all-MiniLM-L6-v2. Built 3,385 triplets: an anchor patient, a positive sharing the most conditions, and a hard negative that hybrid search ranked high but shares none. Trained with MultipleNegativesRankingLoss (in-batch negatives, batch 32) for 2 epochs on CPU, about 2 hours with checkpoints. Then rebuilt the index and retrained the ranker on the new candidates. +0.019 nDCG, p = 0.009.</p></div></details>
+<details class="qa"><summary>Why did you drop the cross-encoder?</summary><div class="a"><p>Measured it first: out of the box it scored 0.212 nDCG, versus 0.439 for the learned ranker, at about 25× the latency. Fine-tuning would have cost another ~2 hours of CPU with uncertain gain, while the structured features already captured what matters. So the evidence said stop.</p></div></details>
+
+<div class="qgroup">Evaluation and ML</div>
+<details class="qa"><summary>How do you define "similar" without human labels?</summary><div class="a"><p>Two patients are relevant if they share a diagnosed chronic condition, graded by how many they share. It's a proxy, but it's objective, reproducible and clinically meaningful. Diagnoses are never in the searched text, so the system has to infer them from labs, vitals and history.</p></div></details>
+<details class="qa"><summary>How did you prevent leakage?</summary><div class="a"><p>200 evaluation patients are removed from all training data: never a training query, never a candidate, never a positive or negative in the triplets. Diagnoses are kept out of the searched text. The risk model is trained on the past and tested on the future. And I caught one leak myself: the first freshness run used training patients (0.634); re-run on held-out only, it was 0.462.</p></div></details>
+<details class="qa"><summary>Why is nDCG 0.458 if recall is 0.71 and MRR 0.81?</summary><div class="a"><p>nDCG with exponential gains is strict: a patient sharing 4 conditions is worth 15 points, one sharing 1 condition is worth 1. The ideal list is full of multi-condition matches, so even good results score modestly. MRR says the first useful match is usually rank 1; nDCG says the order of the strongest matches can still improve. A perfect re-ordering of our top 50 would reach 0.798, so there's headroom in the ranker.</p></div></details>
+<details class="qa"><summary>How do you know the improvements are real and not noise?</summary><div class="a"><p>Every step is measured on the same 200 queries with 95% bootstrap confidence intervals, plus a paired bootstrap test against the previous system. LambdaRank: p &lt; 0.001. Fine-tuned embedder: p = 0.009. The final system's interval (0.414–0.502) doesn't overlap the hybrid's (0.310–0.380).</p></div></details>
+<details class="qa"><summary>Why a Decision Tree for risk, not a neural network?</summary><div class="a"><p>I compared three on a temporal split: Decision Tree 0.903 AUC, calibrated SVM 0.869, MLP 0.841. The tree won on the metric that matters, and it's also fast and easy to explain. The data is tabular and modest in size, where trees typically beat MLPs.</p></div></details>
+<details class="qa"><summary>How do the risk explanations work?</summary><div class="a"><p>Occlusion: for each feature, replace the patient's value with the training median and re-predict. The drop or rise in probability is that feature's effect. It's model-agnostic, needs no extra library, and reads naturally: "HbA1c 8.1 vs typical 5.6 raises risk by 0.21".</p></div></details>
+
+<div class="qgroup">LLM</div>
+<details class="qa"><summary>Why use an LLM at all, and why only for parsing?</summary><div class="a"><p>Rules handle the phrasings they were written for (F1 0.996) but drop to 0.475 on new wording. Parsing everyday language is exactly what LLMs are good at. But it's the only place: ranking, risk and explanations are cheaper, faster, testable and deterministic without one. Keeping the LLM to one narrow, schema-checked task with a fallback means it can't produce unsafe medical text.</p></div></details>
+<details class="qa"><summary>What if the LLM returns nonsense or is down?</summary><div class="a"><p>Its output must pass a Pydantic schema: known fields, known labs, allowed values. Invalid JSON, a timeout, a rate limit after one retry, or no API key all fall back to the rule parser. Search never breaks; tests run with the LLM forced off.</p></div></details>
+<details class="qa"><summary>Is any patient data sent to the LLM?</summary><div class="a"><p>No. Only the user's search sentence goes out. The LLM returns filters; all matching happens locally.</p></div></details>
+<details class="qa"><summary>Why Flash-Lite over a bigger model?</summary><div class="a"><p>Tested both. Gemini 3.5 Flash took 5–50 seconds per search and hit the free-tier quota; Flash-Lite answered in under a second on standard searches with F1 0.991, which is plenty for a structured extraction task.</p></div></details>
+
+<div class="qgroup">Engineering</div>
+<details class="qa"><summary>How does the index stay up to date?</summary><div class="a"><p>Upsert by patient ID. Each patient is sorted into added, updated (re-embed), payload-only (metadata changed, no re-embed) or unchanged. Period 1 → 2: 472 added, 1,618 re-embedded, 185 metadata-only, no duplicates. On held-out patients it removed 47.5% stale results.</p></div></details>
+<details class="qa"><summary>How fast is it and where does the time go?</summary><div class="a"><p>~151 ms median, 185 ms p95 on CPU. BM25 is the slowest part (~140 ms); vector search ~40 ms in parallel; the ranker ~9 ms. So the most accurate stage is also the cheapest, and BM25 would be the first thing to optimise.</p></div></details>
+<details class="qa"><summary>How is it tested and deployed?</summary><div class="a"><p>36 pytest tests on a 240-patient synthetic fixture (documents, metrics, index, parser, API), plus a CI retrieval check that fails if quality drops below thresholds. GitHub Actions runs both on every push. One Docker image with a non-root user and the index built in, so it starts in seconds.</p></div></details>
+
+<div class="qgroup">Tough follow-ups</div>
+<details class="qa"><summary>Isn't this all synthetic? Does it mean anything?</summary><div class="a"><p>It shows the method and the evaluation work end to end; it doesn't show clinical value. Synthetic data was a deliberate choice to avoid privacy issues. On real data I'd expect noisier labs and need clinician-reviewed relevance, but the pipeline (tokens, hybrid retrieval, learned ranking, leakage-free evaluation) carries over.</p></div></details>
+<details class="qa"><summary>What was the hardest bug?</summary><div class="a"><p>On Windows, embedded Qdrant brought deleted points back after I dropped and recreated the collection, so re-indexing silently mixed old and new records. I found it because freshness numbers looked off, fixed it by clearing points with a filter and verifying the count is zero, and added a regression test. Close second: catching my own leakage in the first freshness run.</p></div></details>
+<details class="qa"><summary>What would you do with more time?</summary><div class="a"><p>A larger candidate pool for the re-ranker (the top-50 ceiling is 0.798), per-condition reporting with confidence intervals, a structured-only kNN baseline to check how much text adds, GPU training for a bigger embedder, and a scale test with tens of thousands of synthetic patients.</p></div></details>
+<details class="qa"><summary>Why not put medications in the text? It would score higher.</summary><div class="a"><p>It would, but unfairly: medications basically name the diagnosis (metformin → diabetes), and the diagnoses are the answer key. The score would measure label leakage, not similarity. I chose a lower but honest number.</p></div></details>
+<details class="qa"><summary>Some conditions score near chance. Isn't that a failure?</summary><div class="a"><p>It's a property of the data. Scoliosis or epilepsy leave no trace in labs or vitals, so no model can find them from this input. Conditions with a lab signature score 93–99%. I report both rather than hiding the weak ones in an average.</p></div></details>
+</section>
+
+</main>
+</div>
+
+<footer><div class="container" style="max-width:860px">All data is synthetic (Synthea). No real patients. Not medical advice.</div></footer>
+
+<script>
+(function(){
+  var tabs=[].slice.call(document.querySelectorAll('[role="tab"]'));
+  var toc=document.getElementById('toc');
+  var layout=document.querySelector('.layout');
+  var bar=document.querySelector('.bar');
+  var heads=[];
+
+  function slug(s){return s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}
+  document.querySelectorAll('section.panel h2').forEach(function(h){if(!h.id)h.id=slug(h.textContent)});
+
+  function buildToc(panel){
+    toc.innerHTML='';
+    heads=[].slice.call(panel.querySelectorAll('h2'));
+    heads.forEach(function(h){
+      var li=document.createElement('li'),a=document.createElement('a');
+      a.href='#'+h.id;a.textContent=h.textContent.replace(/^Step \d+ · /,'').replace(/\s*\(.*\)$/,'').replace(/, with a simple example$/,'');
+      li.appendChild(a);toc.appendChild(li);
+    });
+    spy();
+  }
+  function spy(){
+    var y=bar.offsetHeight+90,cur=heads[0];
+    heads.forEach(function(h){if(h.getBoundingClientRect().top<=y)cur=h});
+    toc.querySelectorAll('a').forEach(function(a){var on=cur&&a.getAttribute('href')==='#'+cur.id;if(on&&!a.classList.contains('on')){var o=toc.scrollLeft,l=a.offsetLeft;if(l<o||l+a.offsetWidth>o+toc.clientWidth)toc.scrollLeft=l-16}a.classList.toggle('on',on)});
+  }
+  function show(t,opts){
+    opts=opts||{};
+    tabs.forEach(function(x){
+      var on=x===t;x.setAttribute('aria-selected',on);x.tabIndex=on?0:-1;
+      document.getElementById(x.getAttribute('aria-controls')).hidden=!on;
+    });
+    buildToc(document.getElementById(t.getAttribute('aria-controls')));
+    if(opts.focus)t.focus();
+    if(opts.scroll){var top=layout.getBoundingClientRect().top+scrollY-bar.offsetHeight;if(scrollY>top)scrollTo(0,top)}
+    try{localStorage.setItem('pss-tab',t.id)}catch(e){}
+  }
+  tabs.forEach(function(t,i){
+    t.addEventListener('click',function(){show(t,{scroll:true})});
+    t.addEventListener('keydown',function(e){
+      if(e.key==='ArrowRight')show(tabs[(i+1)%tabs.length],{focus:true});
+      if(e.key==='ArrowLeft')show(tabs[(i-1+tabs.length)%tabs.length],{focus:true});
+    });
+  });
+  var start=tabs[0];
+  try{var saved=localStorage.getItem('pss-tab');if(saved&&document.getElementById(saved))start=document.getElementById(saved)}catch(e){}
+  show(start);
+  
+
+  document.querySelectorAll('.copy').forEach(function(b){
+    b.addEventListener('click',function(){
+      var el=document.getElementById(b.dataset.copy);
+      var lines=[el.querySelector('p').innerText];
+      el.querySelectorAll('li').forEach(function(li){lines.push('• '+li.innerText)});
+      var text=lines.join('\n');
+      function done(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1500)}
+      function fallback(){var ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(e){}document.body.removeChild(ta)}
+      if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done,fallback)}else fallback();
+    });
+  });
+})();
+</script>
+</body>
+</html>
