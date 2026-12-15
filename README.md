@@ -4,7 +4,7 @@ Find patients who look like a given patient in an electronic health record, see 
 
 It's built on hybrid retrieval (BM25 + fine-tuned embeddings in Qdrant), reciprocal rank fusion and a LightGBM LambdaRank re-ranker, and every step is measured with a leakage-free evaluation. An LLM is used for exactly one job: turning a plain-language search into filters.
 
-**[▶ Watch the 73-second demo](docs/demo.mp4)**: plain-language search, a patient overview with risk and its reasons, similar patients, and a side-by-side comparison. A full walkthrough of the project is in [docs/explainer.html](docs/explainer.html).
+**[▶ Watch the 73-second demo](docs/demo.mp4)**: plain-language search, a patient overview with risk and its reasons, similar patients, and a side-by-side comparison. A full walkthrough of the project is in [docs/patient-similarity-explainer.html](docs/patient-similarity-explainer.html).
 
 > All data is **synthetic** (a Synthea EHR export from a university ML assignment). No real patients. Not medical advice.
 
@@ -156,7 +156,7 @@ simsearch/   documents, index (Qdrant + BM25), search, risk, query_parser, llm, 
 scripts/     build_documents, train_risk_model, build_index, check_llm, ci_eval, prepare_space
 evals/       retrieval_eval, finetune, freshness, parser_eval, latency, diagnose; results/ (+ history/)
 tests/       unit, search and API tests with a 240-patient synthetic fixture
-docs/        demo.mp4 (73-second demo) and explainer.html (a study guide that walks through the whole project)
+docs/        demo.mp4 (73-second demo) and patient-similarity-explainer.html (a study guide that walks through the whole project)
 ```
 
 ## Limitations and future work
