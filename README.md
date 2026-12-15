@@ -4,6 +4,8 @@ Find patients who look like a given patient in an electronic health record, see 
 
 It's built on hybrid retrieval (BM25 + fine-tuned embeddings in Qdrant), reciprocal rank fusion and a LightGBM LambdaRank re-ranker, and every step is measured with a leakage-free evaluation. An LLM is used for exactly one job: turning a plain-language search into filters.
 
+**[▶ Watch the 72-second demo](docs/demo.mp4)**: plain-language search, a patient overview with risk and its reasons, similar patients, and a side-by-side comparison.
+
 > All data is **synthetic** (a Synthea EHR export from a university ML assignment). No real patients. Not medical advice.
 
 ---
